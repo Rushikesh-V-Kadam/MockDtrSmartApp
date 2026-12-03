@@ -1,0 +1,23 @@
+@{
+    ViewData["Title"] = "Mock payer DTR app";
+}
+<section class="card">
+    <h1>Mock payer DTR SMART app</h1>
+    <p>This app stands in for a payer's own DTR app. It cannot be used on its own: open it from the EHR's documentation
+        link (the Payer Gateway's <code>/dtr/launch/{linkId}</code>), which starts a SMART EHR launch.</p>
+    <table class="facts">
+        <tr><th>client_id</th><td><code>@ViewData["ClientId"]</code></td></tr>
+        <tr><th>Launch URL</th><td><code>http://localhost:5300/launch</code></td></tr>
+        <tr><th>Redirect URI</th><td><code>@ViewData["RedirectUri"]</code></td></tr>
+        <tr><th>Scopes asked</th><td><code>@ViewData["Scope"]</code></td></tr>
+        <tr><th>Trusted FHIR servers</th><td><code>@ViewData["Issuers"]</code></td></tr>
+        <tr><th>Payer (questionnaires)</th><td><code>@ViewData["Payer"]</code></td></tr>
+    </table>
+    <h2>Steps</h2>
+    <ol>
+        <li><code>/launch?iss&amp;launch</code>: reads <code>{iss}/.well-known/smart-configuration</code>, sends the browser to authorize with PKCE (S256).</li>
+        <li><code>/callback?code&amp;state</code>: checks state, exchanges the code (with <code>code_verifier</code>) for the token and launch context.</li>
+        <li><code>/form</code>: reads the chart with the token, gets the payer questionnaire, pre-fills it with the payer's CQL.</li>
+        <li>Save: <code>PUT {iss}/QuestionnaireResponse/{id}</code> with the token.</li>
+    </ol>
+</section>

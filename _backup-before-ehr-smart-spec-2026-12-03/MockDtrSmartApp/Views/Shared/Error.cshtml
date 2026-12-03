@@ -1,0 +1,13 @@
+@model ErrorPage
+@{
+    ViewData["Title"] = "Launch problem";
+}
+<section class="card error-card">
+    <h1>Step failed: @Model.Step</h1>
+    <p>@Model.Message</p>
+    @if (!string.IsNullOrEmpty(Model.OAuthError))
+    {
+        <p class="muted">OAuth error: <code>@Model.OAuthError</code></p>
+    }
+    <p class="muted">This app works only when it is opened from the EHR's documentation link (SMART EHR launch).</p>
+</section>

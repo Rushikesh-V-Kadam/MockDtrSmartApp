@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <!--
+    Mock payer SMART DTR app (test only). Opened by the EHR (LaunchUrl of its A1 API) with iss and launch, it does a
+    SMART EHR launch (discovery at the FHIR API, authorize S1 and token S3 at the EHR), loads the payer questionnaire
+    from the mock payer, pre-fills it from the chart and saves the QuestionnaireResponse back to the FHIR API.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>MockDtrSmartApp</RootNamespace>
+  </PropertyGroup>
+
+</Project>

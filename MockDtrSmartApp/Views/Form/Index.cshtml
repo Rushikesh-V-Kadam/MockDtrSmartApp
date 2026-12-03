@@ -1,0 +1,202 @@
+@model FormPage
+@{
+    ViewData["Title"] = "DTR - " + Model.PatientBanner;
+    QuestionnaireForm? form = Model.Current;
+
+    // ancestors of each field (linkIds of the groups / questions above it), so the script can hide the children of a hidden item
+    List<string> stack = new List<string>();
+}
+
+<section class="banner">
+    <div>
+        <div class="banner-name">@Model.PatientBanner</div>
+        <div class="muted">Patient/@Model.PatientId</div>
+    </div>
+    <div class="banner-right">
+        @if (!string.IsNullOrEmpty(Model.User))
+        {
+            <div>User: <code>@Model.User</code></div>
+        }
+        <div class="muted">Token valid until @Model.TokenExpiresAt.ToString("HH:mm") UTC</div>
+    </div>
+</section>
+
+<details class="card context">
+    <summary>Launch context (from the SMART token response)</summary>
+    <table class="facts">
+        <tr><th>Orders</th><td>@foreach (string order in Model.Orders) { <div><code>@order</code></div> }</td></tr>
+        <tr><th>Coverage</th><td><code>@(Model.Coverage ?? "-")</code></td></tr>
+        <tr><th>Granted scope</th><td><code>@Model.GrantedScope</code></td></tr>
+        <tr><th>appContext</th><td><code class="wrap">@(Model.AppContext ?? "-")</code></td></tr>
+    </table>
+</details>
+
+@foreach (string note in Model.Notes)
+{
+    <div class="note">@note</div>
+}
+
+@if (Model.Tabs.Count == 0)
+{
+    <section class="card"><p>The payer returned no questionnaire for these orders: no documentation is needed.</p></section>
+}
+else
+{
+    <nav class="tabs">
+        @foreach (FormTab tab in Model.Tabs)
+        {
+            <a class="@(tab.IsCurrent ? "tab current" : "tab")" href="@Url.Content("~/form")?s=@Uri.EscapeDataString(Model.SessionId)&q=@tab.Index">
+                @tab.Title
+                @if (tab.SavedId != null)
+                {
+                    <span class="pill">saved</span>
+                }
+            </a>
+        }
+    </nav>
+}
+
+@if (form != null)
+{
+    <section class="card">
+        <h1>@form.Title</h1>
+        <div class="muted"><code>@form.Canonical</code></div>
+
+        @if (form.Message != null)
+        {
+            <div class="@(form.MessageIsError ? "message error" : "message ok")">@form.Message</div>
+        }
+        @if (form.IsAdaptive)
+        {
+            <div class="note">Adaptive questionnaire: the payer gives the questions one at a time. Answer the last question and click
+                <b>Next question</b>; when the payer has no more questions, click <b>Complete and save</b>.</div>
+        }
+
+        <form method="post" action="~/form/save" id="dtr-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="s" value="@Model.SessionId" />
+            <input type="hidden" name="q" value="@form.Index" />
+
+            @foreach (FormField field in form.Fields)
+            {
+                while (stack.Count > field.Depth)
+                {
+                    stack.RemoveAt(stack.Count - 1);
+                }
+                string ancestors = string.Join(" ", stack);
+                string inputName = "a." + field.LinkId;
+                string inputId = "f-" + field.LinkId;
+
+                <div class="field depth-@field.Depth @(field.IsGroup() ? "group" : "")"
+                     data-linkid="@field.LinkId"
+                     data-ancestors="@ancestors"
+                     data-enable-when="@field.EnableWhenJson"
+                     data-enable-behavior="@field.EnableBehavior">
+
+                    @if (field.IsGroup())
+                    {
+                        <h2>@field.Text</h2>
+                    }
+                    else if (field.IsDisplay())
+                    {
+                        <p>@field.Text</p>
+                    }
+                    else
+                    {
+                        <label class="question" for="@inputId">
+                            @field.Text
+                            @if (field.Required)
+                            {
+                                <span class="required" title="Required to complete">*</span>
+                            }
+                        </label>
+
+                        @if (field.Type == "boolean")
+                        {
+                            <div class="choices">
+                                <label><input type="radio" name="@inputName" value="true" checked="@(field.Value == "true")" /> Yes</label>
+                                <label><input type="radio" name="@inputName" value="false" checked="@(field.Value == "false")" /> No</label>
+                                <label class="muted"><input type="radio" name="@inputName" value="" checked="@(field.Value == "")" /> Not answered</label>
+                            </div>
+                        }
+                        else if ((field.Type == "choice" || field.Type == "open-choice") && field.Options.Count <= 5)
+                        {
+                            <div class="choices column">
+                                @foreach (FormOption option in field.Options)
+                                {
+                                    <label><input type="radio" name="@inputName" value="@option.Key" checked="@(field.Value == option.Key)" /> @option.Display</label>
+                                }
+                                <label class="muted"><input type="radio" name="@inputName" value="" checked="@(field.Value == "")" /> Not answered</label>
+                            </div>
+                        }
+                        else if (field.Type == "choice" || field.Type == "open-choice")
+                        {
+                            <select id="@inputId" name="@inputName">
+                                <option value="">-- choose --</option>
+                                @foreach (FormOption option in field.Options)
+                                {
+                                    <option value="@option.Key" selected="@(field.Value == option.Key)">@option.Display</option>
+                                }
+                            </select>
+                        }
+                        else if (field.Type == "date")
+                        {
+                            <input id="@inputId" type="date" name="@inputName" value="@field.Value" />
+                        }
+                        else if (field.Type == "decimal" || field.Type == "integer" || field.Type == "quantity")
+                        {
+                            <input id="@inputId" type="text" inputmode="decimal" name="@inputName" value="@field.Value" class="short" />
+                        }
+                        else if (field.Type == "text")
+                        {
+                            <textarea id="@inputId" name="@inputName" rows="3">@field.Value</textarea>
+                        }
+                        else
+                        {
+                            <input id="@inputId" type="text" name="@inputName" value="@field.Value" />
+                        }
+
+                        <input type="hidden" name="o.@field.LinkId" value="@field.AutoValue" />
+                        <input type="hidden" name="src.@field.LinkId" value="@field.AutoSource" />
+
+                        @if (field.AutoSource != null)
+                        {
+                            <div class="auto">@field.AutoSource: <code>@field.AutoValue</code></div>
+                        }
+                        @if (field.PrefillProblem != null)
+                        {
+                            <div class="hint">Not pre-filled: @field.PrefillProblem</div>
+                        }
+                        @if (field.Error != null)
+                        {
+                            <div class="field-error">@field.Error</div>
+                        }
+                    }
+                </div>
+
+                stack.Add(field.LinkId);
+            }
+
+            <div class="actions">
+                <button type="submit" name="mode" value="draft" class="secondary">Save draft</button>
+                @if (form.IsAdaptive && !form.AdaptiveFinished)
+                {
+                    <button type="submit" name="mode" value="next">Next question</button>
+                }
+                <button type="submit" name="mode" value="complete" class="@(form.IsAdaptive && !form.AdaptiveFinished ? "secondary" : "")">Complete and save</button>
+            </div>
+        </form>
+
+        @if (form.SavedJson != null)
+        {
+            <details class="saved">
+                <summary>Saved QuestionnaireResponse (as returned by the FHIR API)</summary>
+                <pre>@form.SavedJson</pre>
+            </details>
+        }
+    </section>
+}
+
+@section Scripts {
+    <script src="~/js/form.js"></script>
+}
